@@ -34,15 +34,10 @@ def fetch(url, data=None):
                 raise RuntimeError('GPX exceeds size limit')
         return content.decode('utf-8-sig')
 
-def main():
-    print(api('ping'))
-    ids = api('queue').get('ids', [])
-    if not ids:
-        print('Fronta je prazdna.')
-        return
+def import_one(lab_id):
     import uuid
-    lab_id = str(uuid.UUID(ids[0]))
-    print('Pilotni import:', lab_id, flush=True)
+    lab_id = str(uuid.UUID(lab_id))
+    print('Import:', lab_id, flush=True)
     url = 'https://labgpx.cz/down.php?id=' + urllib.parse.quote(lab_id)
     gpx = fetch(url)
     if not valid_gpx(gpx):
@@ -61,6 +56,27 @@ def main():
     if result.get('ok') is not True:
         raise RuntimeError('API nepotvrdilo ulozeni')
     print('IMPORT OK:', result, flush=True)
+
+def main():
+    print(api('ping'), flush=True)
+    done = set()
+    while len(done) < 20:
+        queue = api('queue')
+        ids = queue.get('ids')
+        if not isinstance(ids, list):
+            raise RuntimeError('Neplatna odpoved fronty')
+        if not ids:
+            break
+        pending = [i for i in dict.fromkeys(ids) if i not in done]
+        if not pending:
+            raise RuntimeError('Fronta se neposunula; import zastaven')
+        for lab_id in pending[:20-len(done)]:
+            if done:
+                time.sleep(10)
+            import_one(lab_id)
+            done.add(lab_id)
+            print(f'Hotovo {len(done)}/20', flush=True)
+    print(f'Davka dokoncena: {len(done)}', flush=True)
 
 if __name__ == '__main__':
     main()
