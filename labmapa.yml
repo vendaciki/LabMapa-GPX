@@ -1,0 +1,22 @@
+name: LabMapa GPX - manual pilot
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: labmapa-import
+  cancel-in-progress: false
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'requests>=2.32,<3'
+      - run: python import_labgpx.py
+        env:
+          LABMAPA_API_URL: ${{ secrets.LABMAPA_API_URL }}
+          LABMAPA_KEY: ${{ secrets.LABMAPA_KEY }}
