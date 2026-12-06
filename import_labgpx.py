@@ -2,14 +2,18 @@ import os, sys, time, urllib.parse, requests
 BASE=os.environ['LABMAPA_API_URL'].rstrip('/')
 KEY=os.environ['LABMAPA_KEY']
 import hashlib, hmac, secrets
-S=requests.Session()
+class ApiHTTPError(RuntimeError):
+    def __init__(self, response):
+        self.status = response.status_code
+        self.detail = response.text[:500]
+        super().__init__(f"API HTTP {self.status}: {self.detail}")
 def api(action, data=None):
     body=urllib.parse.urlencode(data or {}).encode('ascii')
     ts=str(int(time.time())); nonce=secrets.token_hex(16)
     msg='\n'.join(['POST',action,ts,nonce,hashlib.sha256(body).hexdigest()])
     sig=hmac.new(KEY.encode('utf-8'),msg.encode('ascii'),hashlib.sha256).hexdigest()
-    r=S.post(BASE+'?action='+action,data=body,headers={'Content-Type':'application/x-www-form-urlencoded','X-LabMapa-Time':ts,'X-LabMapa-Nonce':nonce,'X-LabMapa-Signature':sig},timeout=35,allow_redirects=False)
-    if r.status_code != 200: raise RuntimeError(f'API HTTP {r.status_code}: {r.text[:500]}')
+    r=requests.post(BASE+'?action='+action,data=body,headers={'Connection':'close','Content-Type':'application/x-www-form-urlencoded','X-LabMapa-Time':ts,'X-LabMapa-Nonce':nonce,'X-LabMapa-Signature':sig},timeout=35,allow_redirects=False)
+    if r.status_code != 200: raise ApiHTTPError(r)
     return r.json()
 
 import xml.etree.ElementTree as ET
@@ -52,7 +56,19 @@ def import_one(lab_id):
     if not valid_gpx(gpx):
         raise RuntimeError('LabGPX nevratil platny GPX s waypointy; nic neukladam')
     print('GPX stazen a overen.', flush=True)
-    result = api('upload', {'id':lab_id,'gpx':gpx})
+    payload = {'id':lab_id,'gpx':gpx}
+    try:
+        result = api('upload', payload)
+    except (requests.ConnectionError, requests.Timeout):
+        print('Webzdarma prerusilo spojeni; cekam 30 sekund.', flush=True)
+        time.sleep(30)
+        ids = api('queue').get('ids')
+        if not isinstance(ids, list):
+            raise RuntimeError('Neplatna odpoved fronty; zastavuji')
+        if lab_id not in ids:
+            raise RuntimeError('ID uz neni v prvni davce; ulozeni nelze potvrdit, zastavuji bez opakovani')
+        print('ID stale ceka; opakuji pouze upload.', flush=True)
+        result = api('upload', payload)
     if result.get('ok') is not True:
         raise RuntimeError('API nepotvrdilo ulozeni')
     print('IMPORT OK:', result, flush=True)
