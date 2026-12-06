@@ -11,10 +11,56 @@ def api(action, data=None):
     r=S.post(BASE+'?action='+action,data=body,headers={'Content-Type':'application/x-www-form-urlencoded','X-LabMapa-Time':ts,'X-LabMapa-Nonce':nonce,'X-LabMapa-Signature':sig},timeout=35,allow_redirects=False)
     if r.status_code != 200: raise RuntimeError(f'API HTTP {r.status_code}: {r.text[:500]}')
     return r.json()
-if __name__=='__main__':
+
+import xml.etree.ElementTree as ET
+
+def valid_gpx(text):
+    try:
+        root = ET.fromstring(text)
+        return root.tag.split('}')[-1] == 'gpx' and any(e.tag.split('}')[-1] == 'wpt' for e in root.iter())
+    except ET.ParseError:
+        return False
+
+def fetch(url, data=None):
+    with requests.request('POST' if data is not None else 'GET', url, data=data,
+                          headers={'User-Agent':'LabMapa authorized importer/5.0'},
+                          timeout=30, stream=True, allow_redirects=False) as r:
+        if r.status_code != 200:
+            raise RuntimeError(f'LabGPX HTTP {r.status_code}; import zastaven')
+        content = bytearray()
+        for chunk in r.iter_content(65536):
+            content.extend(chunk)
+            if len(content)>4_000_000:
+                raise RuntimeError('GPX exceeds size limit')
+        return content.decode('utf-8-sig')
+
+def main():
     print(api('ping'))
     ids = api('queue').get('ids', [])
-    print(f'Pocet polozek ve zkusebni davce: {len(ids)}')
-    if ids:
-        print(f'Prvni cekajici ID: {ids[0]}')
-    print('Databazovy test dokoncen. Zadna data nebyla zmenena.')
+    if not ids:
+        print('Fronta je prazdna.')
+        return
+    import uuid
+    lab_id = str(uuid.UUID(ids[0]))
+    print('Pilotni import:', lab_id, flush=True)
+    url = 'https://labgpx.cz/down.php?id=' + urllib.parse.quote(lab_id)
+    gpx = fetch(url)
+    if not valid_gpx(gpx):
+        print('GPX neni pripraven; zadam o vytvoreni.', flush=True)
+        time.sleep(2)
+        response = fetch('https://labgpx.cz/lab_search.php', {'f':'makeGpx','fn':lab_id,'country':'','sendexists':'sendexists'})
+        if valid_gpx(response):
+            gpx = response
+        else:
+            time.sleep(3)
+            gpx = fetch(url)
+    if not valid_gpx(gpx):
+        raise RuntimeError('LabGPX nevratil platny GPX s waypointy; nic neukladam')
+    print('GPX stazen a overen.', flush=True)
+    result = api('upload', {'id':lab_id,'gpx':gpx})
+    if result.get('ok') is not True:
+        raise RuntimeError('API nepotvrdilo ulozeni')
+    print('IMPORT OK:', result, flush=True)
+
+if __name__ == '__main__':
+    main()
