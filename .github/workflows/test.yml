@@ -1,0 +1,13 @@
+name: Test LabGPX
+
+on:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Test dostupnosti LabGPX
+        run: |
+          curl -I --connect-timeout 10 --max-time 20 https://labgpx.cz/
