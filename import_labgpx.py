@@ -9,7 +9,8 @@ def api(action, data=None):
     msg='\n'.join(['POST',action,ts,nonce,hashlib.sha256(body).hexdigest()])
     sig=hmac.new(KEY.encode('utf-8'),msg.encode('ascii'),hashlib.sha256).hexdigest()
     r=S.post(BASE+'?action='+action,data=body,headers={'Content-Type':'application/x-www-form-urlencoded','X-LabMapa-Time':ts,'X-LabMapa-Nonce':nonce,'X-LabMapa-Signature':sig},timeout=35,allow_redirects=False)
-    if r.status_code != 200: raise RuntimeError(f'API HTTP {r.status_code}')
+    if r.status_code != 200:
+        raise RuntimeError(f'API HTTP {r.status_code}: {r.text[:500]}')
     return r.json()
 if __name__=='__main__':
     print(api('ping'))
