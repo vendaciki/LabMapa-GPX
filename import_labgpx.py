@@ -2,6 +2,7 @@ import os, time, urllib.parse, requests, hashlib, hmac, secrets, uuid
 import xml.etree.ElementTree as ET
 BASE=os.environ['LABMAPA_API_URL'].rstrip('/')
 KEY=os.environ['LABMAPA_KEY']
+class InvalidGPX(RuntimeError): pass
 class ApiHTTPError(RuntimeError):
     def __init__(self,response):
         self.status=response.status_code
@@ -36,7 +37,7 @@ def import_one(lab_id,run):
         response=fetch('https://labgpx.cz/lab_search.php',{'f':'makeGpx','fn':lab_id,'country':'','sendexists':'sendexists'})
         if valid_gpx(response): gpx=response
         else: time.sleep(3); gpx=fetch(url)
-    if not valid_gpx(gpx): raise RuntimeError('LabGPX nevratil platny GPX s waypointy')
+    if not valid_gpx(gpx): raise InvalidGPX('LabGPX nevratil platny GPX s waypointy')
     payload={'id':lab_id,'gpx':gpx,'run_id':run}
     try: result=api('upload',payload)
     except (requests.ConnectionError,requests.Timeout):
@@ -48,7 +49,7 @@ def import_one(lab_id,run):
     print('IMPORT OK:',result,flush=True)
 def main():
     print(api('ping'),flush=True)
-    run=api('start')['run_id']; done=set(); failed=False; message=''; current=None
+    run=api('start')['run_id']; done=set(); skipped=0; failed=False; message=''; current=None
     try:
         while len(done)<20:
             ids=api('queue').get('ids')
@@ -59,8 +60,14 @@ def main():
             for lab_id in pending[:20-len(done)]:
                 if done: time.sleep(10)
                 current=lab_id
-                import_one(lab_id,run); done.add(lab_id); current=None
-                print(f'Hotovo {len(done)}/20',flush=True)
+                try:
+                    import_one(lab_id,run)
+                except InvalidGPX as exc:
+                    api('error',{'run_id':run,'id':lab_id,'message':str(exc)})
+                    skipped+=1
+                    print('Preskoceno:',lab_id,flush=True)
+                done.add(lab_id); current=None
+                print(f'Zpracovano {len(done)}/20; chyby {skipped}',flush=True)
     except Exception as exc:
         failed=True; message=str(exc) if isinstance(exc,RuntimeError) else type(exc).__name__
         if current:
