@@ -12,9 +12,12 @@ jobs:
     timeout-minutes: 10
 
     steps:
-      - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      - name: Nacteni repozitare
+        uses: actions/checkout@v4
+
+      - name: Nastaveni Pythonu
+        uses: actions/setup-python@v5
         with:
           python-version: '3.12'
 
@@ -25,6 +28,9 @@ jobs:
             --output vars.js \
             "https://labgpx.cz/Keskomapa/GeoGet/vars.js"
 
+          echo "Velikost katalogu:"
+          wc -c vars.js
+
       - name: Analyza katalogu
         run: python inspect_keskomapa.py
 
@@ -32,4 +38,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: keskomapa-status
-          path: keskomapa_status.json
+          path: |
+            keskomapa_status.json
+            archive_preview.sql
+          if-no-files-found: error
+          retention-days: 7
