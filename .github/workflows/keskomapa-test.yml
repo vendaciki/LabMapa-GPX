@@ -1,0 +1,32 @@
+name: LabMapa - Keskomapa TEST
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Test dostupnosti katalogu
+        run: |
+          curl --fail --show-error --location \
+            --max-time 120 \
+            --output vars.js \
+            "https://labgpx.cz/Keskomapa/GeoGet/vars.js"
+
+          echo "Velikost souboru:"
+          wc -c vars.js
+
+          echo "Zacatek souboru:"
+          head -c 2000 vars.js
+
+      - name: Ulozeni katalogu
+        uses: actions/upload-artifact@v4
+        with:
+          name: keskomapa-katalog
+          path: vars.js
