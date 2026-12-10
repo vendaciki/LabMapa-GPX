@@ -1,0 +1,50 @@
+name: LabMapa - Keskomapa SYNC
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Rezim archivace
+        type: choice
+        options:
+          - preview
+          - sync
+        default: preview
+
+  schedule:
+    - cron: '30 3 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: labmapa-import
+  cancel-in-progress: false
+
+jobs:
+  archive:
+
+    if: github.event_name == 'workflow_dispatch' || vars.KESKOMAPA_AUTO == 'true'
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+
+      - name: Nacteni repozitare
+        uses: actions/checkout@v4
+
+      - name: Nastaveni Pythonu
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Instalace knihoven
+        run: pip install 'requests>=2.32,<3'
+
+      - name: Synchronizace archivace
+        run: python sync_keskomapa.py
+        env:
+          LABMAPA_API_URL: https://labky.unas.cz/php/keskomapa_archive_api.php
+          LABMAPA_KEY: ${{ secrets.LABMAPA_KEY }}
+          KESKOMAPA_MODE: ${{ github.event_name == 'schedule' && 'sync' || inputs.mode }}
