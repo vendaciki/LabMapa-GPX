@@ -1,0 +1,29 @@
+name: LabMapa - Lab2Gpx TEST
+
+on:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: pip install requests
+
+      - name: Download GPX
+        run: python lab2gpx_test.py
+
+      - name: Upload GPX
+        uses: actions/upload-artifact@v4
+        with:
+          name: puerto-rico-gpx
+          path: puerto_rico.gpx
