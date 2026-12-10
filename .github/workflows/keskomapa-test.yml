@@ -9,24 +9,27 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
 
     steps:
-      - name: Test dostupnosti katalogu
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Stazeni Keskomapy
         run: |
           curl --fail --show-error --location \
             --max-time 120 \
             --output vars.js \
             "https://labgpx.cz/Keskomapa/GeoGet/vars.js"
 
-          echo "Velikost souboru:"
-          wc -c vars.js
+      - name: Analyza katalogu
+        run: python inspect_keskomapa.py
 
-          echo "Zacatek souboru:"
-          head -c 2000 vars.js
-
-      - name: Ulozeni katalogu
+      - name: Ulozeni vysledku
         uses: actions/upload-artifact@v4
         with:
-          name: keskomapa-katalog
-          path: vars.js
+          name: keskomapa-status
+          path: keskomapa_status.json
