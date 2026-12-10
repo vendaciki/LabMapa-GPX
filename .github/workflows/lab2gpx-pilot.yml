@@ -1,0 +1,29 @@
+name: LabMapa - Lab2Gpx PILOT
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Preview only or fill empty labs in Puerto Rico
+        type: choice
+        options: [preview, fill]
+        default: preview
+permissions:
+  contents: read
+concurrency:
+  group: labmapa-import
+  cancel-in-progress: false
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'requests>=2.32,<3'
+      - run: python import_lab2gpx.py
+        env:
+          LABMAPA_API_URL: ${{ secrets.LAB2GPX_API_URL }}
+          LABMAPA_KEY: ${{ secrets.LABMAPA_KEY }}
+          LAB2GPX_MODE: ${{ inputs.mode }}
