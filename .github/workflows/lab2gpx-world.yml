@@ -1,0 +1,38 @@
+name: LabMapa - Lab2Gpx WORLD
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [preview, sync]
+        default: preview
+      batch:
+        type: string
+        default: '3'
+permissions:
+  contents: read
+concurrency:
+  group: labmapa-import
+  cancel-in-progress: false
+jobs:
+  world:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'requests>=2.32,<3' 'pyshp>=2.3,<3' 'shapely>=2,<3'
+      - run: python sync_lab2gpx_world.py
+        env:
+          LABMAPA_API_URL: ${{ secrets.LAB2GPX_API_URL }}
+          LABMAPA_KEY: ${{ secrets.LABMAPA_KEY }}
+          WORLD_MODE: ${{ inputs.mode }}
+          WORLD_BATCH: ${{ inputs.batch }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: world-report
+          path: world-report.json
+          if-no-files-found: ignore
