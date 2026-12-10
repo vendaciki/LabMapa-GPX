@@ -11,9 +11,6 @@ on:
           - sync
         default: preview
 
-  schedule:
-    - cron: '30 3 * * 1'
-
 permissions:
   contents: read
 
@@ -23,8 +20,6 @@ concurrency:
 
 jobs:
   archive:
-
-    if: github.event_name == 'workflow_dispatch' || vars.KESKOMAPA_AUTO == 'true'
 
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -47,4 +42,4 @@ jobs:
         env:
           LABMAPA_API_URL: https://labky.unas.cz/php/keskomapa_archive_api.php
           LABMAPA_KEY: ${{ secrets.LABMAPA_KEY }}
-          KESKOMAPA_MODE: ${{ github.event_name == 'schedule' && 'sync' || inputs.mode }}
+          KESKOMAPA_MODE: ${{ inputs.mode }}
