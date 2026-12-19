@@ -26,13 +26,15 @@ class Geography:
         if len(hits)==1:return next(iter(hits))
         return None
     def classify(self,row):
-        main=self.lookup(row['latitude'],row['longitude'])
         points=[self.lookup(p['latitude'],p['longitude']) for p in row['points']]
-        known=set(points)-{None}
-        if len(known)>1: status,code='crossborder',None
-        elif points and None not in points and len(known)==1 and (main is None or main in known): status,code='matched',next(iter(known))
-        else: status,code='review',None
-        return dict(status=status,country=code,points=points)
+        counts=collections.Counter(c for c in points if c is not None)
+        crossborder=len(counts)>1
+        status,code='review',None
+        if counts and None not in points:
+            winner,n=counts.most_common(1)[0]
+            if n*2>len(points):
+                status,code=('crossborder' if crossborder else 'matched'),winner
+        return dict(status=status,country=code,points=points,crossborder=crossborder)
 
 def api(action,data):
     body=json.dumps(data,separators=(',',':'),ensure_ascii=False).encode(); ts=str(int(time.time())); nonce=secrets.token_hex(16)
@@ -46,7 +48,7 @@ def main():
     for row in rows:
         result=geo.classify(row); counts[result['status']]+=1
         saved=api('save',dict(row=row,result=result))['saved'] if a.apply else False
-        report.append(dict(id=row['id'],original=row['country'],**result,saved=saved)); print(row['id'],result['status'],result['country'], 'saved' if saved else 'preview')
+        report.append(dict(id=row['id'],original=row['country'],**result,saved=saved)); print(row['id'],result['status'],result['country'], 'saved' if saved else ('skipped' if a.apply else 'preview'))
     with open('geo_report.json','w',encoding='utf8') as f:json.dump(report,f,ensure_ascii=False,indent=2)
     print(dict(counts),'last ID:',rows[-1]['id'] if rows else a.after)
 if __name__=='__main__':main()
