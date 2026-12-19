@@ -1,5 +1,7 @@
 name: LabMapa - geograficka kontrola
 on:
+  schedule:
+    - cron: "*/15 * * * *"
   workflow_dispatch:
     inputs:
       mode:
@@ -36,11 +38,18 @@ jobs:
         env:
           LABMAPA_KEY: ${{ secrets.LABMAPA_KEY }}
           GEO_API_URL: https://labky.unas.cz/php/geo_remote_api.php
+          EVENT_NAME: ${{ github.event_name }}
           MODE: ${{ inputs.mode }}
           LIMIT: ${{ inputs.limit }}
           AFTER: ${{ inputs.after }}
           APPLY: ${{ inputs.apply }}
         run: |
+          if [ "$EVENT_NAME" = schedule ]; then
+            MODE=pending
+            LIMIT=500
+            AFTER=0
+            APPLY=true
+          fi
           args=()
           if [ "$APPLY" = true ]; then args+=(--apply); fi
           python geo_check.py --boundaries boundaries.zip --mode "$MODE" --limit "$LIMIT" --after "$AFTER" "${args[@]}"
