@@ -31,7 +31,7 @@ jobs:
           python-version: '3.12'
       - run: pip install 'shapely>=2.1,<3' 'pyshp>=2.3,<3' 'requests>=2.32,<3'
       - name: Download boundary data
-        run: curl --fail --location --retry 2 'https://www.geoboundaries.org/data/geoBoundariesCGAZ/geoBoundariesCGAZ_ADM0.zip' -o boundaries.zip
+        run: curl --fail --location --retry 3 'https://github.com/wmgeolab/geoBoundaries/raw/main/releaseData/CGAZ/geoBoundariesCGAZ_ADM0.zip' -o boundaries.zip
       - name: Check
         env:
           LABMAPA_KEY: ${{ secrets.LABMAPA_KEY }}
