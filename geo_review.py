@@ -1,7 +1,19 @@
 import argparse, collections, json, math
 from shapely import Point, box
 from shapely.ops import nearest_points
-from geo_check import Geography, api
+from geo_check import Geography, api as base_api
+import requests
+
+def api(action, data):
+    try:
+        return base_api(action, data)
+    except requests.HTTPError as e:
+        try:
+            payload = e.response.json()
+            print("API diagnostic:", payload.get("diagnostic", payload.get("error", "unknown")), flush=True)
+        except (ValueError, AttributeError):
+            print("API returned no JSON diagnostic", flush=True)
+        raise
 
 # Conservative coastal/boundary-gap heuristic; not independent geocoding.
 def resolve(geo, lat, lon):
