@@ -1,0 +1,42 @@
+name: LabMapa - geograficka kontrola REVERSE
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        type: number
+        default: 100
+      apply:
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: labmapa-geo
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'shapely>=2.1,<3' 'pyshp>=2.3,<3' 'requests>=2.32,<3' pycountry
+      - name: Download boundary data
+        run: curl --fail --location --retry 3 'https://github.com/wmgeolab/geoBoundaries/raw/main/releaseData/CGAZ/geoBoundariesCGAZ_ADM0.zip' -o boundaries.zip
+      - name: Check
+        env:
+          LABMAPA_KEY: ${{ secrets.LABMAPA_KEY }}
+          GEOAPIFY_KEY: ${{ secrets.GEOAPIFY_KEY }}
+          GEO_API_URL: https://labky.unas.cz/php/geo_reverse_api.php
+          LIMIT: ${{ inputs.limit }}
+          APPLY: ${{ inputs.apply }}
+        run: |
+          args=()
+          if [ "$APPLY" = true ]; then args+=(--apply); fi
+          python geo_reverse.py --boundaries boundaries.zip --limit "$LIMIT" "${args[@]}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: geo-reverse-report
+          path: geo_reverse_report.json
