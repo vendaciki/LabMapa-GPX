@@ -5,9 +5,6 @@ on:
       limit:
         type: number
         default: 100
-      after:
-        type: number
-        default: 0
       apply:
         type: boolean
         default: false
@@ -31,14 +28,13 @@ jobs:
       - name: Check
         env:
           LABMAPA_KEY: ${{ secrets.LABMAPA_KEY }}
-          GEO_API_URL: https://labky.unas.cz/php/geo_remote_api.php
+          GEO_API_URL: https://labky.unas.cz/php/geo_review_api.php
           LIMIT: ${{ inputs.limit }}
-          AFTER: ${{ inputs.after }}
           APPLY: ${{ inputs.apply }}
         run: |
           args=()
           if [ "$APPLY" = true ]; then args+=(--apply); fi
-          python geo_review.py --boundaries boundaries.zip --limit "$LIMIT" --after "$AFTER" "${args[@]}"
+          python geo_review.py --boundaries boundaries.zip --limit "$LIMIT" "${args[@]}"
       - uses: actions/upload-artifact@v4
         with:
           name: geo-review-report
