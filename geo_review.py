@@ -43,16 +43,20 @@ def classify(geo,row):
     return dict(status=status,country=country,points=codes,crossborder=cross), resolved
 
 def main():
-    p=argparse.ArgumentParser(); p.add_argument('--boundaries',required=True); p.add_argument('--limit',type=int,default=100); p.add_argument('--after',type=int,default=0); p.add_argument('--apply',action='store_true'); a=p.parse_args()
-    if not 1<=a.limit<=500 or a.after<0: p.error('invalid limit/after')
-    geo=Geography(a.boundaries); rows=api('batch',dict(mode='review',limit=a.limit,after=a.after))['rows']; report=[]; counts=collections.Counter()
+    p=argparse.ArgumentParser(); p.add_argument('--boundaries',required=True); p.add_argument('--limit',type=int,default=100); p.add_argument('--apply',action='store_true'); a=p.parse_args()
+    if not 1<=a.limit<=500: p.error('invalid limit')
+    geo=Geography(a.boundaries); rows=api('batch',dict(mode='review',limit=a.limit))['rows']; report=[]; counts=collections.Counter()
     for row in rows:
         result,details=classify(geo,row); counts[result['status']]+=1
         saved=False
-        if a.apply and result['status']!='review':
-            saved=api('save',dict(row=row,result=result))['saved']; counts['saved' if saved else 'skipped']+=1
-        report.append(dict(id=row['id'],original=row['country'],result=result,details=details,saved=saved))
-        print(row['id'],result['status'],result['country'],'saved' if saved else 'unchanged' if a.apply else 'preview')
+        recorded=False
+        if a.apply:
+            accepted=api('save',dict(row=row,result=result))['saved']
+            recorded=accepted and result['status']=='review'
+            saved=accepted and result['status']!='review'
+            counts['recorded' if recorded else 'saved' if saved else 'skipped']+=1
+        report.append(dict(id=row['id'],original=row['country'],result=result,details=details,saved=saved,recorded=recorded))
+        print(row['id'],result['status'],result['country'],'saved' if saved else 'recorded' if recorded else 'skipped' if a.apply else 'preview')
     with open('geo_review_report.json','w',encoding='utf8') as f: json.dump(report,f,ensure_ascii=False,indent=2)
-    print(dict(counts),'last ID:',rows[-1]['id'] if rows else a.after)
+    print(dict(counts),'processed:',len(rows))
 if __name__=='__main__': main()
