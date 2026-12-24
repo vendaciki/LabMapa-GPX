@@ -1,7 +1,7 @@
 import argparse, collections, json, math
 from shapely import Point, box
 from shapely.ops import nearest_points
-from geo_check import Geography, api as base_api
+from geo_check import Geography, territory, result_for, api as base_api
 import requests
 
 def api(action, data):
@@ -17,7 +17,8 @@ def api(action, data):
 
 # Conservative coastal/boundary-gap heuristic; not independent geocoding.
 def resolve(geo, lat, lon):
-    lat, lon = float(lat), float(lon)
+    try: lat, lon = float(lat), float(lon)
+    except (TypeError, ValueError): return None, "invalid"
     if not (-85 < lat < 85 and -179.9 < lon < 179.9) or (lat == lon == 0):
         return None, 'invalid'
     exact = geo.lookup(lat, lon)
@@ -37,22 +38,14 @@ def resolve(geo, lat, lon):
         distances[c] = min(d, distances.get(c, math.inf))
     ranked = sorted(distances.items(), key=lambda x:x[1])
     if ranked and ranked[0][1] <= 150 and all(d >= 2000 for _,d in ranked[1:]):
-        return ranked[0][0], 'near_polygon'
+        return territory(ranked[0][0],lat,lon), 'near_polygon'
     return None, 'uncertain'
 
 def classify(geo,row):
     resolved = [resolve(geo,p['latitude'],p['longitude']) for p in row['points']]
     codes = [c for c,_ in resolved]
-    counts = collections.Counter(c for c in codes if c)
-    cross = len(counts)>1
-    status, country = 'review', None
-    if counts and None not in codes:
-        winner,n = counts.most_common(1)[0]
-        exact = sum(c==winner and reason=='polygon' for c,reason in resolved)
-        # Require a strict majority of all stops independently inside winner polygon.
-        if n*2>len(codes) and exact*2>len(codes):
-            status,country = ('crossborder' if cross else 'matched'),winner
-    return dict(status=status,country=country,points=codes,crossborder=cross), resolved
+    main, reason = resolve(geo,row['latitude'],row['longitude'])
+    return result_for(main,codes), dict(main=[main,reason],stops=resolved)
 
 def main():
     p=argparse.ArgumentParser(); p.add_argument('--boundaries',required=True); p.add_argument('--limit',type=int,default=100); p.add_argument('--apply',action='store_true'); a=p.parse_args()

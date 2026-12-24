@@ -5,6 +5,18 @@ from shapely.geometry import shape
 from shapely.ops import nearest_points
 from math import cos, radians, hypot
 
+# Island overrides only for points already inside an Australian polygon.
+def territory(code, lat, lon):
+    if code == 'AUS':
+        for c, south, north, west, east in [('CXR',-10.6,-10.35,105.5,105.75),('CCK',-12.25,-11.8,96.75,97.0),('NFK',-29.15,-28.95,167.85,168.05)]:
+            if south <= lat <= north and west <= lon <= east: return c
+    return code
+
+def result_for(main, points):
+    cross = len(set(c for c in [main, *points] if c)) > 1
+    status = ('crossborder' if cross else 'matched') if main and points and None not in points else 'review'
+    return dict(status=status, country=main, points=points, crossborder=cross)
+
 class Geography:
     def __init__(self,path):
         self.geoms=[]; self.codes=[]
@@ -19,22 +31,16 @@ class Geography:
                         self.geoms.append(part); self.codes.append(code)
         self.tree=STRtree(self.geoms)
     def lookup(self,lat,lon):
-        lat,lon=float(lat),float(lon)
+        try: lat,lon=float(lat),float(lon)
+        except (TypeError, ValueError): return None
         if not (-90<=lat<=90 and -180<=lon<=180) or (lat==0 and lon==0): return None
         p=Point(lon,lat)
         hits={self.codes[i] for i in self.tree.query(p,predicate='intersects')}
-        if len(hits)==1:return next(iter(hits))
+        if len(hits)==1:return territory(next(iter(hits)),lat,lon)
         return None
     def classify(self,row):
         points=[self.lookup(p['latitude'],p['longitude']) for p in row['points']]
-        counts=collections.Counter(c for c in points if c is not None)
-        crossborder=len(counts)>1
-        status,code='review',None
-        if counts and None not in points:
-            winner,n=counts.most_common(1)[0]
-            if n*2>len(points):
-                status,code=('crossborder' if crossborder else 'matched'),winner
-        return dict(status=status,country=code,points=points,crossborder=crossborder)
+        return result_for(self.lookup(row['latitude'],row['longitude']), points)
 
 def api(action,data):
     body=json.dumps(data,separators=(',',':'),ensure_ascii=False).encode(); ts=str(int(time.time())); nonce=secrets.token_hex(16)

@@ -1,13 +1,14 @@
 import argparse, collections, json, math, os, time
 import requests, pycountry
-from geo_check import api, Geography
+from geo_check import api, Geography, territory, result_for
 
 class Reverse:
     def __init__(self):
         self.key=os.environ['GEOAPIFY_KEY']; self.session=requests.Session(); self.calls=0; self.cache={}
         if not self.key: raise RuntimeError('Missing GEOAPIFY_KEY')
     def lookup(self, lat, lon):
-        lat,lon=float(lat),float(lon)
+        try: lat,lon=float(lat),float(lon)
+        except (TypeError, ValueError): return None
         if not (-90<=lat<=90 and -180<=lon<=180) or (lat==lon==0): return None
         key=(lat,lon)
         if key in self.cache: return self.cache[key]
@@ -23,21 +24,17 @@ class Reverse:
             x=results[0]; iso=pycountry.countries.get(alpha_2=str(x.get('country_code','')).upper())
             # Require a nearby address, not a remote city/country centroid.
             if iso and x.get('result_type') in ('building','amenity','street') and isinstance(x.get('distance'),(int,float)) and 0<=x['distance']<=250:
-                code=iso.alpha_3
+                code=territory(iso.alpha_3,lat,lon)
         self.cache[key]=code; return code
 
 def classify(row,geo,reverse):
-    codes=[]; details=[]
-    for p in row['points']:
-        exact=geo.lookup(p['latitude'],p['longitude']); found=reverse.lookup(p['latitude'],p['longitude'])
-        code=found if found and (not exact or exact==found) else None
-        codes.append(code); details.append(dict(polygon=exact,reverse=found))
-    counts=collections.Counter(c for c in codes if c); country=None; status='review'
-    # All stops must agree with the reverse service; require at least two stops.
-    if len(codes)>=2 and None not in codes and counts:
-        winner,n=counts.most_common(1)[0]
-        if n*2>len(codes): country=winner; status='matched' if len(counts)==1 else 'crossborder'
-    return dict(status=status,country=country,points=codes),details
+    def resolve(p):
+        exact=geo.lookup(p['latitude'],p['longitude'])
+        found=reverse.lookup(p['latitude'],p['longitude']) if not exact else None
+        return exact or found, dict(polygon=exact,reverse=found)
+    main, main_detail=resolve(row)
+    resolved=[resolve(p) for p in row['points']]
+    return result_for(main,[c for c,_ in resolved]),dict(main=main_detail,stops=[d for _,d in resolved])
 
 def main():
     p=argparse.ArgumentParser(); p.add_argument('--boundaries',required=True); p.add_argument('--limit',type=int,default=100); p.add_argument('--apply',action='store_true'); a=p.parse_args()
